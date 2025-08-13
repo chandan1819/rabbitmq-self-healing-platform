@@ -1,0 +1,191 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules
+  namespace: rabbitmq-anomaly-detection
+  labels:
+    app: prometheus
+data:
+  anomaly-detection.yml: |
+    groups:
+    - name: anomaly_detection_alerts
+      rules:
+      # High anomaly detection rate
+      - alert: HighAnomalyDetectionRate
+        expr: rate(anomaly_detections_total[5m]) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+          service: ml-services
+        annotations:
+          summary: "High anomaly detection rate"
+          description: "Anomaly detection rate is {{ $value }} per second, which is above the threshold of 0.1/sec"
+          
+      # ML model inference latency
+      - alert: HighMLInferenceLatency
+        expr: histogram_quantile(0.95, rate(ml_inference_duration_seconds_bucket[5m])) > 5
+        for: 1m
+        labels:
+          severity: warning
+          service: ml-services
+        annotations:
+          summary: "High ML inference latency"
+          description: "95th percentile ML inference latency is {{ $value }}s, which is above 5s threshold"
+          
+      # Model accuracy degradation
+      - alert: ModelAccuracyDegradation
+        expr: ml_model_accuracy < 0.9
+        for: 5m
+        labels:
+          severity: critical
+          service: ml-services
+        annotations:
+          summary: "ML model accuracy degraded"
+          description: "Model accuracy is {{ $value }}, which is below the 90% threshold"
+          
+      # Failed action executions
+      - alert: HighActionExecutionFailureRate
+        expr: rate(action_executions_failed_total[5m]) / rate(action_executions_total[5m]) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+          service: action-executor
+        annotations:
+          summary: "High action execution failure rate"
+          description: "Action execution failure rate is {{ $value | humanizePercentage }}"
+          
+      # Data collection failures
+      - alert: DataCollectionFailures
+        expr: rate(data_collection_errors_total[5m]) > 0.01
+        for: 1m
+        labels:
+          severity: warning
+          service: data-collection
+        annotations:
+          summary: "Data collection failures detected"
+          description: "Data collection error rate is {{ $value }} per second"
+          
+      # Queue depth anomalies
+      - alert: QueueDepthAnomalies
+        expr: increase(queue_depth_anomalies_total[10m]) > 5
+        for: 0m
+        labels:
+          severity: critical
+          service: decision-engine
+        annotations:
+          summary: "Multiple queue depth anomalies detected"
+          description: "{{ $value }} queue depth anomalies detected in the last 10 minutes"
+          
+      # Memory pressure anomalies
+      - alert: MemoryPressureAnomalies
+        expr: increase(memory_pressure_anomalies_total[10m]) > 3
+        for: 0m
+        labels:
+          severity: critical
+          service: decision-engine
+        annotations:
+          summary: "Memory pressure anomalies detected"
+          description: "{{ $value }} memory pressure anomalies detected in the last 10 minutes"
+          
+      # Network partition detection
+      - alert: NetworkPartitionDetected
+        expr: increase(network_partition_anomalies_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          service: decision-engine
+        annotations:
+          summary: "Network partition detected"
+          description: "Network partition anomaly detected in RabbitMQ cluster"
+          
+  system_health_alerts:
+    groups:
+    - name: system_health_alerts
+      rules:
+      # Service down
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.job }} is down"
+          description: "Service {{ $labels.job }} on {{ $labels.instance }} has been down for more than 1 minute"
+          
+      # High CPU usage
+      - alert: HighCPUUsage
+        expr: rate(container_cpu_usage_seconds_total[5m]) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage detected"
+          description: "CPU usage is {{ $value }}% on {{ $labels.pod }}"
+          
+      # High memory usage
+      - alert: HighMemoryUsage
+        expr: (container_memory_usage_bytes / container_spec_memory_limit_bytes) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage detected"
+          description: "Memory usage is {{ $value }}% on {{ $labels.pod }}"
+          
+      # Pod restart frequency
+      - alert: PodRestartingFrequently
+        expr: rate(kube_pod_container_status_restarts_total[15m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod restarting frequently"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is restarting frequently"
+          
+  business_kpi_alerts:
+    groups:
+    - name: business_kpi_alerts
+      rules:
+      # MTTR degradation
+      - alert: MTTRDegradation
+        expr: avg_over_time(mttr_seconds[1h]) > 1800  # 30 minutes
+        for: 0m
+        labels:
+          severity: warning
+          kpi: mttr
+        annotations:
+          summary: "MTTR degradation detected"
+          description: "Average MTTR over the last hour is {{ $value | humanizeDuration }}, which exceeds 30 minutes"
+          
+      # Detection accuracy below threshold
+      - alert: DetectionAccuracyLow
+        expr: avg_over_time(detection_accuracy_ratio[1h]) < 0.95
+        for: 0m
+        labels:
+          severity: critical
+          kpi: accuracy
+        annotations:
+          summary: "Detection accuracy below threshold"
+          description: "Average detection accuracy over the last hour is {{ $value | humanizePercentage }}, which is below 95%"
+          
+      # High false positive rate
+      - alert: HighFalsePositiveRate
+        expr: avg_over_time(false_positive_rate[1h]) > 0.05
+        for: 0m
+        labels:
+          severity: warning
+          kpi: false_positives
+        annotations:
+          summary: "High false positive rate"
+          description: "False positive rate over the last hour is {{ $value | humanizePercentage }}, which exceeds 5%"
+          
+      # Automated resolution success rate low
+      - alert: LowAutomatedResolutionRate
+        expr: avg_over_time(automated_resolution_success_rate[1h]) < 0.8
+        for: 0m
+        labels:
+          severity: warning
+          kpi: automation
+        annotations:
+          summary: "Low automated resolution success rate"
+          description: "Automated resolution success rate over the last hour is {{ $value | humanizePercentage }}, which is below 80%"

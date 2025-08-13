@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-collection
+  namespace: rabbitmq-anomaly-detection
+  labels:
+    app: data-collection
+    component: data-layer
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: data-collection
+  template:
+    metadata:
+      labels:
+        app: data-collection
+        component: data-layer
+    spec:
+      containers:
+      - name: data-collection
+        image: rabbitmq-anomaly-detection/data-collection:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: CONFIG_PATH
+          value: "/etc/config/config.yaml"
+        - name: RABBITMQ_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: rabbitmq-credentials
+              key: username
+        - name: RABBITMQ_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: rabbitmq-credentials
+              key: password
+        volumeMounts:
+        - name: config
+          mountPath: /etc/config
+        - name: rabbitmq-logs
+          mountPath: /var/log/rabbitmq
+          readOnly: true
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+      volumes:
+      - name: config
+        configMap:
+          name: data-collection-config
+      - name: rabbitmq-logs
+        hostPath:
+          path: /var/log/rabbitmq
+          type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: data-collection
+  namespace: rabbitmq-anomaly-detection
+  labels:
+    app: data-collection
+spec:
+  selector:
+    app: data-collection
+  ports:
+  - port: 8080
+    targetPort: 8080
+    name: http
+  type: ClusterIP

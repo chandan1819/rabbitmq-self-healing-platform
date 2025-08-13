@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: decision-rules
+  namespace: rabbitmq-anomaly-detection
+  labels:
+    app: decision-engine
+data:
+  rules.yaml: |
+    rules:
+      - name: "high_queue_depth"
+        condition: "anomaly_type == 'queue_depth_spike' && severity >= 0.8"
+        actions:
+          - type: "queue_rebalance"
+            priority: "high"
+            cooldown: "5m"
+      - name: "memory_pressure"
+        condition: "anomaly_type == 'memory_usage' && severity >= 0.9"
+        actions:
+          - type: "node_restart"
+            priority: "critical"
+            cooldown: "15m"
+      - name: "connection_spike"
+        condition: "anomaly_type == 'connection_count' && severity >= 0.7"
+        actions:
+          - type: "connection_throttle"
+            priority: "medium"
+            cooldown: "2m"
+      - name: "disk_space_low"
+        condition: "anomaly_type == 'disk_usage' && severity >= 0.8"
+        actions:
+          - type: "log_cleanup"
+            priority: "high"
+            cooldown: "10m"
+      - name: "partition_detected"
+        condition: "anomaly_type == 'network_partition' && severity >= 0.9"
+        actions:
+          - type: "partition_heal"
+            priority: "critical"
+            cooldown: "1m"

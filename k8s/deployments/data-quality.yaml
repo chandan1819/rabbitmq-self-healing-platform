@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-quality
+  namespace: rabbitmq-anomaly-detection
+  labels:
+    app: data-quality
+    component: data-layer
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: data-quality
+  template:
+    metadata:
+      labels:
+        app: data-quality
+        component: data-layer
+    spec:
+      containers:
+      - name: data-quality
+        image: rabbitmq-anomaly-detection/data-quality:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: KAFKA_BROKERS
+          value: "kafka:9092"
+        - name: KAFKA_CONSUMER_GROUP
+          value: "data-quality"
+        - name: INFLUXDB_URL
+          value: "http://influxdb:8086"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: data-quality
+  namespace: rabbitmq-anomaly-detection
+  labels:
+    app: data-quality
+spec:
+  selector:
+    app: data-quality
+  ports:
+  - port: 8080
+    targetPort: 8080
+    name: http
+  type: ClusterIP

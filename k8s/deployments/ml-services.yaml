@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ml-services
+  namespace: rabbitmq-anomaly-detection
+  labels:
+    app: ml-services
+    component: ml-layer
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: ml-services
+  template:
+    metadata:
+      labels:
+        app: ml-services
+        component: ml-layer
+    spec:
+      containers:
+      - name: ml-services
+        image: rabbitmq-anomaly-detection/ml-services:latest
+        ports:
+        - containerPort: 5000
+          name: api
+        - containerPort: 5001
+          name: health
+        env:
+        - name: CONFIG_PATH
+          value: "/etc/config/config.yaml"
+        - name: MODEL_PATH
+          value: "/app/models"
+        volumeMounts:
+        - name: config
+          mountPath: /etc/config
+        - name: models
+          mountPath: /app/models
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 5001
+          initialDelaySeconds: 60
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 5001
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+      volumes:
+      - name: config
+        configMap:
+          name: ml-services-config
+      - name: models
+        persistentVolumeClaim:
+          claimName: ml-models-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ml-services
+  namespace: rabbitmq-anomaly-detection
+  labels:
+    app: ml-services
+spec:
+  selector:
+    app: ml-services
+  ports:
+  - port: 5000
+    targetPort: 5000
+    name: api
+  - port: 5001
+    targetPort: 5001
+    name: health
+  type: ClusterIP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ml-models-pvc
+  namespace: rabbitmq-anomaly-detection
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 10Gi

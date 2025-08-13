@@ -1,0 +1,113 @@
+{
+  "data_validation": {
+    "min_data_quality_score": 0.8,
+    "min_training_samples": 1000,
+    "max_missing_data_percentage": 10.0,
+    "min_days_of_history": 30,
+    "required_metrics": [
+      "queue_depth",
+      "message_rate",
+      "connection_count",
+      "memory_usage"
+    ]
+  },
+  "model_configs": {
+    "isolation_forest": {
+      "contamination": 0.05,
+      "n_estimators": 100,
+      "max_samples": "auto",
+      "max_features": 1.0,
+      "bootstrap": false,
+      "random_state": 42
+    },
+    "statistical_anomaly": {
+      "z_score_threshold": 3.0,
+      "iqr_multiplier": 1.5,
+      "rolling_window_size": 60,
+      "min_samples_for_stats": 100
+    },
+    "lstm_failure": {
+      "sequence_length": 60,
+      "prediction_horizon": 15,
+      "hidden_units": [50, 25],
+      "dropout_rate": 0.2,
+      "learning_rate": 0.001,
+      "epochs": 100,
+      "batch_size": 32,
+      "early_stopping_patience": 10
+    },
+    "arima_failure": {
+      "order": [1, 1, 1],
+      "seasonal_order": [1, 1, 1, 24],
+      "trend": "c",
+      "method": "lbfgs",
+      "maxiter": 50
+    }
+  },
+  "validation": {
+    "test_size": 0.2,
+    "validation_size": 0.1,
+    "cv_folds": 5,
+    "random_state": 42,
+    "performance_thresholds": {
+      "anomaly_detection": {
+        "min_f1_score": 0.8,
+        "max_false_positive_rate": 0.05,
+        "min_precision": 0.75,
+        "min_recall": 0.80,
+        "min_auc_roc": 0.85
+      },
+      "failure_prediction": {
+        "min_r2_score": 0.7,
+        "max_mae": 0.1,
+        "max_mse": 0.02,
+        "min_accuracy_within_10pct": 0.8,
+        "min_accuracy_within_20pct": 0.9
+      }
+    },
+    "cross_validation": {
+      "enabled": true,
+      "scoring_metrics": ["f1", "precision", "recall"],
+      "time_series_cv": true
+    }
+  },
+  "training_schedule": {
+    "initial_training": {
+      "enabled": true,
+      "min_data_days": 90,
+      "validation_split": 0.2
+    },
+    "incremental_training": {
+      "enabled": true,
+      "frequency_days": 7,
+      "min_new_data_days": 7,
+      "retrain_threshold": 0.05
+    },
+    "full_retraining": {
+      "enabled": true,
+      "frequency_days": 30,
+      "performance_degradation_threshold": 0.1
+    }
+  },
+  "model_management": {
+    "max_model_versions": 5,
+    "model_backup_enabled": true,
+    "model_comparison_enabled": true,
+    "auto_deployment": {
+      "enabled": false,
+      "min_improvement_threshold": 0.02
+    }
+  },
+  "logging": {
+    "level": "INFO",
+    "log_training_metrics": true,
+    "log_model_predictions": false,
+    "save_training_plots": true
+  },
+  "resource_limits": {
+    "max_training_time_minutes": 120,
+    "max_memory_gb": 8,
+    "max_cpu_cores": 4,
+    "gpu_enabled": false
+  }
+}

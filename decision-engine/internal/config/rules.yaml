@@ -1,0 +1,146 @@
+version: "1.0"
+rules:
+  - id: "queue_depth_critical"
+    name: "Critical Queue Depth"
+    description: "Queue depth exceeds critical threshold"
+    conditions:
+      - field: "anomaly_type"
+        operator: "eq"
+        value: "queue_depth_spike"
+      - field: "confidence_score"
+        operator: "gte"
+        value: 0.9
+      - field: "metrics.current_value"
+        operator: "gt"
+        value: 10000
+    action: "queue_rebalance"
+    severity: "critical"
+    priority: 100
+    parameters:
+      rebalance_percentage: 70
+      target_queue_depth: 1000
+
+  - id: "memory_pressure_high"
+    name: "High Memory Pressure"
+    description: "Node memory usage exceeds safe threshold"
+    conditions:
+      - field: "anomaly_type"
+        operator: "eq"
+        value: "memory_pressure"
+      - field: "confidence_score"
+        operator: "gte"
+        value: 0.85
+      - field: "metrics.memory_usage_percent"
+        operator: "gt"
+        value: 85
+    action: "node_restart"
+    severity: "high"
+    priority: 90
+    parameters:
+      restart_type: "graceful"
+      drain_timeout: "300s"
+
+  - id: "connection_spike_moderate"
+    name: "Moderate Connection Spike"
+    description: "Connection count spike detected"
+    conditions:
+      - field: "anomaly_type"
+        operator: "eq"
+        value: "connection_spike"
+      - field: "confidence_score"
+        operator: "gte"
+        value: 0.7
+      - field: "metrics.connection_count"
+        operator: "gt"
+        value: 1000
+    action: "resource_scale"
+    severity: "medium"
+    priority: 70
+    parameters:
+      scale_type: "connection_limit"
+      new_limit: 2000
+
+  - id: "partition_detected"
+    name: "Network Partition Detected"
+    description: "Network partition between cluster nodes"
+    conditions:
+      - field: "anomaly_type"
+        operator: "eq"
+        value: "network_partition"
+      - field: "confidence_score"
+        operator: "gte"
+        value: 0.8
+    action: "partition_heal"
+    severity: "high"
+    priority: 95
+    parameters:
+      heal_timeout: "60s"
+      retry_attempts: 3
+
+  - id: "disk_space_warning"
+    name: "Disk Space Warning"
+    description: "Disk space usage approaching limits"
+    conditions:
+      - field: "anomaly_type"
+        operator: "eq"
+        value: "disk_space_low"
+      - field: "confidence_score"
+        operator: "gte"
+        value: 0.75
+      - field: "metrics.disk_usage_percent"
+        operator: "gt"
+        value: 80
+    action: "alert"
+    severity: "medium"
+    priority: 60
+    parameters:
+      alert_channels: ["email", "slack"]
+      escalation_timeout: "15m"
+
+  - id: "message_rate_anomaly"
+    name: "Message Rate Anomaly"
+    description: "Unusual message processing rate detected"
+    conditions:
+      - field: "anomaly_type"
+        operator: "contains"
+        value: "message_rate"
+      - field: "confidence_score"
+        operator: "gte"
+        value: 0.6
+    action: "alert"
+    severity: "low"
+    priority: 30
+    parameters:
+      alert_channels: ["slack"]
+      monitoring_duration: "10m"
+
+  - id: "multiple_components_affected"
+    name: "Multiple Components Affected"
+    description: "Anomaly affects multiple cluster components"
+    conditions:
+      - field: "affected_components.count"
+        operator: "gte"
+        value: 3
+      - field: "confidence_score"
+        operator: "gte"
+        value: 0.8
+    action: "queue_rebalance"
+    severity: "high"
+    priority: 85
+    parameters:
+      rebalance_percentage: 50
+      affected_nodes_only: true
+
+  - id: "low_confidence_anomaly"
+    name: "Low Confidence Anomaly"
+    description: "Anomaly with low confidence score"
+    conditions:
+      - field: "confidence_score"
+        operator: "lt"
+        value: 0.6
+    action: "no_action"
+    severity: "low"
+    priority: 10
+    parameters:
+      log_only: true
+      monitoring_duration: "5m"

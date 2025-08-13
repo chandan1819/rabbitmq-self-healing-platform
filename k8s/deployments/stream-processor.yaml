@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stream-processor
+  namespace: rabbitmq-anomaly-detection
+  labels:
+    app: stream-processor
+    component: data-layer
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: stream-processor
+  template:
+    metadata:
+      labels:
+        app: stream-processor
+        component: data-layer
+    spec:
+      containers:
+      - name: stream-processor
+        image: rabbitmq-anomaly-detection/stream-processor:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: KAFKA_BROKERS
+          value: "kafka:9092"
+        - name: KAFKA_CONSUMER_GROUP
+          value: "stream-processor"
+        - name: INFLUXDB_URL
+          value: "http://influxdb:8086"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "300m"
+          limits:
+            memory: "2Gi"
+            cpu: "1500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stream-processor
+  namespace: rabbitmq-anomaly-detection
+  labels:
+    app: stream-processor
+spec:
+  selector:
+    app: stream-processor
+  ports:
+  - port: 8080
+    targetPort: 8080
+    name: http
+  type: ClusterIP

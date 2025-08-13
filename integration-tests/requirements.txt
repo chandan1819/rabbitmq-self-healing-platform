@@ -1,0 +1,15 @@
+# Integration testing requirements
+pytest>=7.4.0
+pytest-timeout>=2.1.0
+requests>=2.31.0
+numpy>=1.24.0
+influxdb-client>=1.37.0
+kafka-python>=2.0.2
+
+# For test data generation
+dataclasses-json>=0.5.9
+pydantic>=2.0.0
+
+# For reporting
+junitparser>=3.1.0
+pytest-html>=3.2.0

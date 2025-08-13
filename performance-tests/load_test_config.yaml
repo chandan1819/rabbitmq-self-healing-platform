@@ -1,0 +1,116 @@
+# Performance and Load Testing Configuration
+
+# Load testing scenarios
+load_tests:
+  metric_ingestion:
+    name: "High-Volume Metric Ingestion"
+    description: "Test system capacity for processing large volumes of metrics"
+    duration_minutes: 10
+    ramp_up_minutes: 2
+    scenarios:
+      - name: "normal_load"
+        metrics_per_second: 1000
+        concurrent_producers: 5
+        queue_count: 10
+      - name: "high_load"
+        metrics_per_second: 5000
+        concurrent_producers: 20
+        queue_count: 50
+      - name: "peak_load"
+        metrics_per_second: 10000
+        concurrent_producers: 50
+        queue_count: 100
+
+  ml_inference:
+    name: "ML Model Inference Performance"
+    description: "Test ML model response times under various loads"
+    duration_minutes: 5
+    scenarios:
+      - name: "single_request"
+        concurrent_requests: 1
+        request_rate: 10
+      - name: "moderate_load"
+        concurrent_requests: 10
+        request_rate: 100
+      - name: "high_load"
+        concurrent_requests: 50
+        request_rate: 500
+
+  action_execution:
+    name: "Action Execution Performance"
+    description: "Test action execution system under load"
+    duration_minutes: 5
+    scenarios:
+      - name: "sequential_actions"
+        concurrent_actions: 1
+        action_rate: 5
+      - name: "parallel_actions"
+        concurrent_actions: 10
+        action_rate: 20
+
+# Stress testing scenarios
+stress_tests:
+  resource_exhaustion:
+    name: "Resource Exhaustion Testing"
+    description: "Test system behavior under resource constraints"
+    scenarios:
+      - name: "memory_pressure"
+        memory_limit_mb: 512
+        duration_minutes: 10
+      - name: "cpu_pressure"
+        cpu_limit_percent: 50
+        duration_minutes: 10
+      - name: "disk_pressure"
+        disk_limit_mb: 1024
+        duration_minutes: 10
+
+  network_degradation:
+    name: "Network Degradation Testing"
+    description: "Test system behavior under network issues"
+    scenarios:
+      - name: "high_latency"
+        latency_ms: 500
+        duration_minutes: 5
+      - name: "packet_loss"
+        loss_percent: 5
+        duration_minutes: 5
+      - name: "bandwidth_limit"
+        bandwidth_kbps: 1000
+        duration_minutes: 5
+
+# Performance benchmarks
+benchmarks:
+  latency_targets:
+    data_collection: 5000  # milliseconds
+    anomaly_detection: 30000  # milliseconds
+    action_execution: 60000  # milliseconds
+    end_to_end: 120000  # milliseconds
+
+  throughput_targets:
+    metrics_per_second: 1000
+    anomalies_per_minute: 10
+    actions_per_minute: 5
+
+  resource_limits:
+    max_memory_mb: 2048
+    max_cpu_percent: 80
+    max_disk_io_mbps: 100
+
+# Test environment
+environment:
+  rabbitmq:
+    nodes: 2
+    queues_per_node: 25
+    connections_per_node: 100
+  
+  influxdb:
+    retention_days: 7
+    batch_size: 1000
+  
+  kafka:
+    partitions: 10
+    replication_factor: 1
+  
+  monitoring:
+    metrics_interval_seconds: 5
+    log_level: "INFO"

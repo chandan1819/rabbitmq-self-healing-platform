@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-storage
+  namespace: rabbitmq-anomaly-detection
+  labels:
+    app: data-storage
+    component: data-layer
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: data-storage
+  template:
+    metadata:
+      labels:
+        app: data-storage
+        component: data-layer
+    spec:
+      containers:
+      - name: data-storage
+        image: rabbitmq-anomaly-detection/data-storage:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: INFLUXDB_URL
+          value: "http://influxdb:8086"
+        - name: INFLUXDB_DATABASE
+          value: "rabbitmq_metrics"
+        - name: KAFKA_BROKERS
+          value: "kafka:9092"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: data-storage
+  namespace: rabbitmq-anomaly-detection
+  labels:
+    app: data-storage
+spec:
+  selector:
+    app: data-storage
+  ports:
+  - port: 8080
+    targetPort: 8080
+    name: http
+  type: ClusterIP

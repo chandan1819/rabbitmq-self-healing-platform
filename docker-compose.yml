@@ -1,0 +1,182 @@
+version: '3.8'
+
+services:
+  # RabbitMQ cluster for testing
+  rabbitmq1:
+    image: rabbitmq:3.12-management
+    hostname: rabbit1
+    environment:
+      RABBITMQ_ERLANG_COOKIE: "SWQOKODSQALRPCLNMEQG"
+      RABBITMQ_DEFAULT_USER: "admin"
+      RABBITMQ_DEFAULT_PASS: "admin"
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq1_data:/var/lib/rabbitmq
+    networks:
+      - rabbitmq_network
+
+  rabbitmq2:
+    image: rabbitmq:3.12-management
+    hostname: rabbit2
+    environment:
+      RABBITMQ_ERLANG_COOKIE: "SWQOKODSQALRPCLNMEQG"
+      RABBITMQ_DEFAULT_USER: "admin"
+      RABBITMQ_DEFAULT_PASS: "admin"
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    volumes:
+      - rabbitmq2_data:/var/lib/rabbitmq
+    networks:
+      - rabbitmq_network
+
+  # Time series database
+  influxdb:
+    image: influxdb:2.7
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: adminpass
+      DOCKER_INFLUXDB_INIT_ORG: rabbitmq-monitoring
+      DOCKER_INFLUXDB_INIT_BUCKET: metrics
+    ports:
+      - "8086:8086"
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    networks:
+      - rabbitmq_network
+
+  # Message streaming
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    ports:
+      - "9092:9092"
+    depends_on:
+      - zookeeper
+    networks:
+      - rabbitmq_network
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - rabbitmq_network
+
+  # Application services
+  data-collection:
+    build:
+      context: ./data-collection
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      - rabbitmq1
+      - rabbitmq2
+      - kafka
+      - influxdb
+    environment:
+      RABBITMQ_HOSTS: "rabbitmq1:5672,rabbitmq2:5672"
+      KAFKA_BROKERS: "kafka:9092"
+      INFLUXDB_URL: "http://influxdb:8086"
+    networks:
+      - rabbitmq_network
+
+  ml-services:
+    build:
+      context: ./ml-services
+      dockerfile: Dockerfile
+    ports:
+      - "8081:8081"
+    depends_on:
+      - kafka
+      - influxdb
+    environment:
+      KAFKA_BROKERS: "kafka:9092"
+      INFLUXDB_URL: "http://influxdb:8086"
+    networks:
+      - rabbitmq_network
+
+  decision-engine:
+    build:
+      context: ./decision-engine
+      dockerfile: Dockerfile
+    ports:
+      - "8082:8082"
+    depends_on:
+      - ml-services
+      - kafka
+    environment:
+      ML_SERVICE_URL: "http://ml-services:8081"
+      KAFKA_BROKERS: "kafka:9092"
+    networks:
+      - rabbitmq_network
+
+  action-executor:
+    build:
+      context: ./action-executor
+      dockerfile: Dockerfile
+    ports:
+      - "8083:8083"
+    depends_on:
+      - rabbitmq1
+      - rabbitmq2
+      - decision-engine
+    environment:
+      RABBITMQ_HOSTS: "rabbitmq1:5672,rabbitmq2:5672"
+      DECISION_ENGINE_URL: "http://decision-engine:8082"
+    networks:
+      - rabbitmq_network
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    ports:
+      - "8084:8080"
+    depends_on:
+      - data-collection
+      - ml-services
+      - decision-engine
+      - action-executor
+    environment:
+      JWT_SECRET: "your-production-jwt-secret-key"
+      PORT: "8080"
+      DATA_COLLECTION_URL: "http://data-collection:8080"
+      ML_SERVICES_URL: "http://ml-services:8081"
+      DECISION_ENGINE_URL: "http://decision-engine:8082"
+      ACTION_EXECUTOR_URL: "http://action-executor:8083"
+    networks:
+      - rabbitmq_network
+
+  web-dashboard:
+    build:
+      context: ./web-dashboard
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      - api-gateway
+    environment:
+      REACT_APP_API_URL: "http://localhost:8084"
+    networks:
+      - rabbitmq_network
+
+volumes:
+  rabbitmq1_data:
+  rabbitmq2_data:
+  influxdb_data:
+
+networks:
+  rabbitmq_network:
+    driver: bridge

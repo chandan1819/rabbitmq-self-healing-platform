@@ -1,0 +1,128 @@
+version: '3.8'
+
+services:
+  # Test RabbitMQ cluster
+  rabbitmq-test-1:
+    image: rabbitmq:3.12-management
+    hostname: rabbit-test-1
+    environment:
+      RABBITMQ_DEFAULT_USER: testuser
+      RABBITMQ_DEFAULT_PASS: testpass
+      RABBITMQ_ERLANG_COOKIE: test-cookie
+    ports:
+      - "15672:15672"
+      - "5672:5672"
+    volumes:
+      - ./test-data/rabbitmq-config:/etc/rabbitmq
+    networks:
+      - test-network
+
+  rabbitmq-test-2:
+    image: rabbitmq:3.12-management
+    hostname: rabbit-test-2
+    environment:
+      RABBITMQ_DEFAULT_USER: testuser
+      RABBITMQ_DEFAULT_PASS: testpass
+      RABBITMQ_ERLANG_COOKIE: test-cookie
+    ports:
+      - "15673:15672"
+      - "5673:5672"
+    networks:
+      - test-network
+
+  # Test databases
+  influxdb-test:
+    image: influxdb:2.7
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: testuser
+      DOCKER_INFLUXDB_INIT_PASSWORD: testpass123
+      DOCKER_INFLUXDB_INIT_ORG: testorg
+      DOCKER_INFLUXDB_INIT_BUCKET: testbucket
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: test-token-123
+    ports:
+      - "8086:8086"
+    networks:
+      - test-network
+
+  # Test Kafka
+  zookeeper-test:
+    image: confluentinc/cp-zookeeper:7.4.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - test-network
+
+  kafka-test:
+    image: confluentinc/cp-kafka:7.4.0
+    depends_on:
+      - zookeeper-test
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper-test:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-test:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    ports:
+      - "9092:9092"
+    networks:
+      - test-network
+
+  # Test services
+  data-collection-test:
+    build:
+      context: ../data-collection
+      dockerfile: Dockerfile
+    environment:
+      RABBITMQ_URL: amqp://testuser:testpass@rabbitmq-test-1:5672/
+      KAFKA_BROKERS: kafka-test:9092
+      LOG_LEVEL: debug
+    depends_on:
+      - rabbitmq-test-1
+      - kafka-test
+    networks:
+      - test-network
+
+  ml-services-test:
+    build:
+      context: ../ml-services
+      dockerfile: Dockerfile
+    environment:
+      KAFKA_BROKERS: kafka-test:9092
+      INFLUXDB_URL: http://influxdb-test:8086
+      INFLUXDB_TOKEN: test-token-123
+      INFLUXDB_ORG: testorg
+      INFLUXDB_BUCKET: testbucket
+    depends_on:
+      - kafka-test
+      - influxdb-test
+    networks:
+      - test-network
+
+  decision-engine-test:
+    build:
+      context: ../decision-engine
+      dockerfile: Dockerfile
+    environment:
+      KAFKA_BROKERS: kafka-test:9092
+    depends_on:
+      - kafka-test
+    networks:
+      - test-network
+
+  action-executor-test:
+    build:
+      context: ../action-executor
+      dockerfile: Dockerfile
+    environment:
+      RABBITMQ_URL: amqp://testuser:testpass@rabbitmq-test-1:5672/
+      KAFKA_BROKERS: kafka-test:9092
+    depends_on:
+      - rabbitmq-test-1
+      - kafka-test
+    networks:
+      - test-network
+
+networks:
+  test-network:
+    driver: bridge
